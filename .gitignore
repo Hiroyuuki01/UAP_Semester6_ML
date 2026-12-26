@@ -1,0 +1,19 @@
+# Dataset mentah berukuran besar (tidak diperlukan saat runtime di Streamlit Cloud)
+*.parquet
+
+# Dokumen modul ujian
+*.pdf
+
+# Cache Python & Jupyter
+__pycache__/
+*.py[cod]
+*$py.class
+.ipynb_checkpoints/
+
+# Virtual environment & konfigurasi lokal
+.venv/
+venv/
+env/
+.env
+.DS_Store
+Thumbs.db
