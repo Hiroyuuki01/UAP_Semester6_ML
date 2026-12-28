@@ -248,6 +248,18 @@ def inject_custom_css() -> None:
             font-weight: 600;
             margin-top: 0.2rem;
         }
+        div[data-testid="stFormSubmitButton"] > button {
+            background-color: #d97706;
+            color: #ffffff;
+            font-weight: 600;
+            border: none;
+            border-radius: 6px;
+            padding: 0.6rem 1.2rem;
+        }
+        div[data-testid="stFormSubmitButton"] > button:hover {
+            background-color: #b45309;
+            color: #ffffff;
+        }
         </style>
         """,
         unsafe_allow_html=True,
@@ -364,16 +376,41 @@ def compute_local_shap(X_proc: pd.DataFrame, xgb_model, explainer) -> tuple[np.n
     return contribs[0, :-1].astype("float64"), float(contribs[0, -1])
 
 
+def _state_to_raw_dict(state_vals: dict) -> dict:
+    day = int(state_vals["inp_pickup_dayofweek"])
+    return {
+        "passenger_count": int(state_vals["inp_passenger_count"]),
+        "trip_distance": float(state_vals["inp_trip_distance"]),
+        "trip_duration_min": float(state_vals["inp_trip_duration_min"]),
+        "pickup_hour": int(state_vals["inp_pickup_hour"]),
+        "pickup_dayofweek": day,
+        "is_weekend": 1 if day >= 5 else 0,
+        "VendorID": int(state_vals["inp_vendor_id"]),
+        "RatecodeID": int(state_vals["inp_ratecode_id"]),
+        "store_and_fwd_flag": str(state_vals["inp_store_and_fwd_flag"]),
+        "PULocationID": int(state_vals["inp_pu_location_id"]),
+        "DOLocationID": int(state_vals["inp_do_location_id"]),
+        "payment_type": int(state_vals["inp_payment_type"]),
+    }
+
+
 def init_session_defaults() -> None:
     defaults = PRESETS["manhattan_short"]["values"]
     for key, val in defaults.items():
         if key not in st.session_state:
             st.session_state[key] = val
+    if "active_raw_input" not in st.session_state:
+        st.session_state["active_raw_input"] = _state_to_raw_dict(defaults)
+    if "prediction_source" not in st.session_state:
+        st.session_state["prediction_source"] = f"Skenario Preset: {PRESETS['manhattan_short']['label']}"
 
 
 def apply_preset(preset_key: str) -> None:
-    for key, val in PRESETS[preset_key]["values"].items():
+    vals = PRESETS[preset_key]["values"]
+    for key, val in vals.items():
         st.session_state[key] = val
+    st.session_state["active_raw_input"] = _state_to_raw_dict(vals)
+    st.session_state["prediction_source"] = f"Skenario Preset: {PRESETS[preset_key]['label']}"
 
 
 def format_zone_caption(zone_id: int) -> str:
@@ -471,119 +508,128 @@ with tab1:
         st.caption(PRESETS["weekend_night"]["desc"])
 
     st.divider()
-    st.subheader("Parameter Input Perjalanan")
+    st.subheader("Form Input Manual Perjalanan")
+    st.caption(
+        "Ubah nilai parameter perjalanan di bawah sesuai kebutuhan, lalu klik tombol "
+        "'Hitung Prediksi Tarif' untuk memperbarui hasil estimasi."
+    )
 
-    fcol1, fcol2, fcol3 = st.columns(3)
+    with st.form("manual_prediction_form"):
+        fcol1, fcol2, fcol3 = st.columns(3)
 
-    with fcol1:
-        st.markdown("**Jarak, Durasi & Penumpang**")
-        trip_distance = st.number_input(
-            "Jarak Perjalanan / trip_distance (mil)",
-            min_value=0.1,
-            max_value=100.0,
-            step=0.1,
-            format="%.2f",
-            key="inp_trip_distance",
-        )
-        trip_duration_min = st.number_input(
-            "Durasi Perjalanan / trip_duration_min (menit)",
-            min_value=1.0,
-            max_value=180.0,
-            step=1.0,
-            format="%.1f",
-            key="inp_trip_duration_min",
-        )
-        passenger_count = st.number_input(
-            "Jumlah Penumpang / passenger_count",
-            min_value=1,
-            max_value=6,
-            step=1,
-            key="inp_passenger_count",
+        with fcol1:
+            st.markdown("**Jarak, Durasi & Penumpang**")
+            trip_distance = st.number_input(
+                "Jarak Perjalanan / trip_distance (mil)",
+                min_value=0.1,
+                max_value=100.0,
+                step=0.1,
+                format="%.2f",
+                key="inp_trip_distance",
+            )
+            trip_duration_min = st.number_input(
+                "Durasi Perjalanan / trip_duration_min (menit)",
+                min_value=1.0,
+                max_value=180.0,
+                step=1.0,
+                format="%.1f",
+                key="inp_trip_duration_min",
+            )
+            passenger_count = st.number_input(
+                "Jumlah Penumpang / passenger_count",
+                min_value=1,
+                max_value=6,
+                step=1,
+                key="inp_passenger_count",
+            )
+
+        with fcol2:
+            st.markdown("**Waktu & Lokasi Perjalanan**")
+            pickup_hour = st.slider(
+                "Jam Penjemputan / pickup_hour (0 - 23)",
+                min_value=0,
+                max_value=23,
+                step=1,
+                key="inp_pickup_hour",
+            )
+            pickup_dayofweek = st.selectbox(
+                "Hari Penjemputan / pickup_dayofweek",
+                options=list(DAY_NAMES.keys()),
+                format_func=lambda d: f"{DAY_NAMES[d]} ({d})",
+                key="inp_pickup_dayofweek",
+            )
+            st.caption("Catatan: Status akhir pekan (is_weekend) dihitung otomatis dari hari penjemputan.")
+
+            pu_location_id = st.number_input(
+                "Zona Penjemputan / PULocationID (1 - 265)",
+                min_value=1,
+                max_value=265,
+                step=1,
+                help=ZONE_HELP_TEXT,
+                key="inp_pu_location_id",
+            )
+            do_location_id = st.number_input(
+                "Zona Tujuan / DOLocationID (1 - 265)",
+                min_value=1,
+                max_value=265,
+                step=1,
+                help=ZONE_HELP_TEXT,
+                key="inp_do_location_id",
+            )
+            st.caption("Arahkan kursor ke ikon (?) untuk daftar ID zona populer seperti 132 (JFK) atau 161 (Midtown).")
+
+        with fcol3:
+            st.markdown("**Skema Tarif, Pembayaran & Vendor**")
+            ratecode_id = st.selectbox(
+                "Skema Tarif / RatecodeID",
+                options=list(RATECODE_LABELS.keys()),
+                format_func=lambda k: RATECODE_LABELS[k],
+                key="inp_ratecode_id",
+            )
+            payment_type = st.selectbox(
+                "Metode Pembayaran / payment_type",
+                options=list(PAYMENT_LABELS.keys()),
+                format_func=lambda k: PAYMENT_LABELS[k],
+                key="inp_payment_type",
+            )
+            vendor_id = st.selectbox(
+                "Penyedia Taksi / VendorID",
+                options=list(VENDOR_LABELS.keys()),
+                format_func=lambda k: VENDOR_LABELS[k],
+                key="inp_vendor_id",
+            )
+            store_and_fwd_flag = st.selectbox(
+                "Store and Forward Flag",
+                options=list(STORE_FWD_LABELS.keys()),
+                format_func=lambda k: STORE_FWD_LABELS[k],
+                key="inp_store_and_fwd_flag",
+            )
+
+        submitted = st.form_submit_button(
+            "Hitung Prediksi Tarif",
+            type="primary",
+            use_container_width=True,
         )
 
-    with fcol2:
-        st.markdown("**Waktu & Lokasi Perjalanan**")
-        pickup_hour = st.slider(
-            "Jam Penjemputan / pickup_hour (0 - 23)",
-            min_value=0,
-            max_value=23,
-            step=1,
-            key="inp_pickup_hour",
-        )
-        pickup_dayofweek = st.selectbox(
-            "Hari Penjemputan / pickup_dayofweek",
-            options=list(DAY_NAMES.keys()),
-            format_func=lambda d: f"{DAY_NAMES[d]} ({d})",
-            key="inp_pickup_dayofweek",
-        )
-        is_weekend = 1 if int(pickup_dayofweek) >= 5 else 0
-        st.caption(
-            f"Status Akhir Pekan (dihitung otomatis): "
-            f"{' Akhir Pekan (is_weekend = 1)' if is_weekend == 1 else 'Hari Kerja (is_weekend = 0)'}".strip()
-        )
+    if submitted:
+        is_weekend_sub = 1 if int(pickup_dayofweek) >= 5 else 0
+        st.session_state["active_raw_input"] = {
+            "passenger_count": int(passenger_count),
+            "trip_distance": float(trip_distance),
+            "trip_duration_min": float(trip_duration_min),
+            "pickup_hour": int(pickup_hour),
+            "pickup_dayofweek": int(pickup_dayofweek),
+            "is_weekend": int(is_weekend_sub),
+            "VendorID": int(vendor_id),
+            "RatecodeID": int(ratecode_id),
+            "store_and_fwd_flag": str(store_and_fwd_flag),
+            "PULocationID": int(pu_location_id),
+            "DOLocationID": int(do_location_id),
+            "payment_type": int(payment_type),
+        }
+        st.session_state["prediction_source"] = "Input Manual Pengguna"
 
-        pu_location_id = st.number_input(
-            "Zona Penjemputan / PULocationID (1 - 265)",
-            min_value=1,
-            max_value=265,
-            step=1,
-            help=ZONE_HELP_TEXT,
-            key="inp_pu_location_id",
-        )
-        st.caption(format_zone_caption(pu_location_id))
-
-        do_location_id = st.number_input(
-            "Zona Tujuan / DOLocationID (1 - 265)",
-            min_value=1,
-            max_value=265,
-            step=1,
-            help=ZONE_HELP_TEXT,
-            key="inp_do_location_id",
-        )
-        st.caption(format_zone_caption(do_location_id))
-
-    with fcol3:
-        st.markdown("**Skema Tarif, Pembayaran & Vendor**")
-        ratecode_id = st.selectbox(
-            "Skema Tarif / RatecodeID",
-            options=list(RATECODE_LABELS.keys()),
-            format_func=lambda k: RATECODE_LABELS[k],
-            key="inp_ratecode_id",
-        )
-        payment_type = st.selectbox(
-            "Metode Pembayaran / payment_type",
-            options=list(PAYMENT_LABELS.keys()),
-            format_func=lambda k: PAYMENT_LABELS[k],
-            key="inp_payment_type",
-        )
-        vendor_id = st.selectbox(
-            "Penyedia Taksi / VendorID",
-            options=list(VENDOR_LABELS.keys()),
-            format_func=lambda k: VENDOR_LABELS[k],
-            key="inp_vendor_id",
-        )
-        store_and_fwd_flag = st.selectbox(
-            "Store and Forward Flag",
-            options=list(STORE_FWD_LABELS.keys()),
-            format_func=lambda k: STORE_FWD_LABELS[k],
-            key="inp_store_and_fwd_flag",
-        )
-
-    active_raw_input = {
-        "passenger_count": int(passenger_count),
-        "trip_distance": float(trip_distance),
-        "trip_duration_min": float(trip_duration_min),
-        "pickup_hour": int(pickup_hour),
-        "pickup_dayofweek": int(pickup_dayofweek),
-        "is_weekend": int(is_weekend),
-        "VendorID": int(vendor_id),
-        "RatecodeID": int(ratecode_id),
-        "store_and_fwd_flag": str(store_and_fwd_flag),
-        "PULocationID": int(pu_location_id),
-        "DOLocationID": int(do_location_id),
-        "payment_type": int(payment_type),
-    }
-
+    active_raw_input = st.session_state["active_raw_input"]
     X_active = preprocess_input(active_raw_input, preprocessors)
     xgb_arr, fnn_arr = predict_both_models(X_active, xgb_model, fnn_model)
     pred_xgb = float(xgb_arr[0])
@@ -592,6 +638,7 @@ with tab1:
 
     st.divider()
     st.subheader("Hasil Estimasi Total Tarif (total_amount)")
+    st.caption(f"Sumber parameter aktif saat ini: {st.session_state['prediction_source']}")
 
     m1, m2, m3 = st.columns(3)
     m1.metric(
@@ -640,17 +687,30 @@ with tab1:
         )
 
     st.markdown("#### Ringkasan Profil Perjalanan Aktif")
-    avg_speed_mph = float(trip_distance) / (float(trip_duration_min) / 60.0)
-    pu_desc = f"{pu_location_id} ({KNOWN_ZONES[pu_location_id]})" if pu_location_id in KNOWN_ZONES else str(pu_location_id)
-    do_desc = f"{do_location_id} ({KNOWN_ZONES[do_location_id]})" if do_location_id in KNOWN_ZONES else str(do_location_id)
+    act_dist = float(active_raw_input["trip_distance"])
+    act_dur = float(active_raw_input["trip_duration_min"])
+    act_pu = int(active_raw_input["PULocationID"])
+    act_do = int(active_raw_input["DOLocationID"])
+    act_day = int(active_raw_input["pickup_dayofweek"])
+    act_hour = int(active_raw_input["pickup_hour"])
+    act_wknd = int(active_raw_input["is_weekend"])
+    act_pass = int(active_raw_input["passenger_count"])
+    act_vend = int(active_raw_input["VendorID"])
+    act_flag = str(active_raw_input["store_and_fwd_flag"])
+    act_rate = int(active_raw_input["RatecodeID"])
+    act_pay = int(active_raw_input["payment_type"])
+
+    avg_speed_mph = act_dist / (act_dur / 60.0)
+    pu_desc = f"{act_pu} ({KNOWN_ZONES[act_pu]})" if act_pu in KNOWN_ZONES else str(act_pu)
+    do_desc = f"{act_do} ({KNOWN_ZONES[act_do]})" if act_do in KNOWN_ZONES else str(act_do)
 
     profile_df = pd.DataFrame(
         [
             {"Parameter": "Rute Zona (Pickup -> Dropoff)", "Nilai": f"{pu_desc} -> {do_desc}"},
-            {"Parameter": "Jarak & Durasi", "Nilai": f"{trip_distance:.2f} mil | {trip_duration_min:.1f} menit (Kecepatan rata-rata {avg_speed_mph:.1f} mph)"},
-            {"Parameter": "Waktu Penjemputan", "Nilai": f"{DAY_NAMES[pickup_dayofweek]}, pukul {pickup_hour:02d}:00 ({'Akhir Pekan' if is_weekend else 'Hari Kerja'})"},
-            {"Parameter": "Penumpang & Vendor", "Nilai": f"{passenger_count} penumpang | {VENDOR_LABELS[vendor_id]} | Store & Fwd: {STORE_FWD_LABELS[store_and_fwd_flag]}"},
-            {"Parameter": "Skema Tarif & Pembayaran", "Nilai": f"{RATECODE_LABELS[ratecode_id]} | {PAYMENT_LABELS[payment_type]}"},
+            {"Parameter": "Jarak & Durasi", "Nilai": f"{act_dist:.2f} mil | {act_dur:.1f} menit (Kecepatan rata-rata {avg_speed_mph:.1f} mph)"},
+            {"Parameter": "Waktu Penjemputan", "Nilai": f"{DAY_NAMES[act_day]}, pukul {act_hour:02d}:00 ({'Akhir Pekan (is_weekend = 1)' if act_wknd else 'Hari Kerja (is_weekend = 0)'})"},
+            {"Parameter": "Penumpang & Vendor", "Nilai": f"{act_pass} penumpang | {VENDOR_LABELS[act_vend]} | Store & Fwd: {STORE_FWD_LABELS[act_flag]}"},
+            {"Parameter": "Skema Tarif & Pembayaran", "Nilai": f"{RATECODE_LABELS[act_rate]} | {PAYMENT_LABELS[act_pay]}"},
         ]
     )
     st.dataframe(profile_df, use_container_width=True, hide_index=True)
