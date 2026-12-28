@@ -1024,20 +1024,157 @@ with tab4:
         unsafe_allow_html=True,
     )
 
-    asset_candidates = [
-        ("learning_curve.png", "Learning Curve Pelatihan Feedforward Neural Network (Train vs Validation MSE)"),
-        ("eda_corr.png", "Correlation Heatmap Antar Fitur Numerik dan Total Amount"),
-        ("eda_distributions.png", "Distribusi Total Amount serta Hubungan Jarak & Durasi Perjalanan"),
-        ("eda_categories.png", "Rata-rata Tarif Berdasarkan Jam Penjemputan, Metode Pembayaran, dan RatecodeID"),
-    ]
-    existing_assets = [(ASSETS_DIR / fname, caption) for fname, caption in asset_candidates if (ASSETS_DIR / fname).is_file()]
+    st.divider()
+    st.subheader("Learning Curve Pelatihan Model (XGBoost vs FNN)")
+    st.caption(
+        "Perbandingan kurva Train Loss vs Validation Loss sepanjang proses pelatihan pada kedua model: "
+        "XGBoost Regressor (Train vs Validation RMSE selama 300 iterasi boosting) dan "
+        "Feedforward Neural Network (Train vs Validation MSE selama 29 epoch)."
+    )
 
-    if existing_assets:
+    xgb_iters = [0, 50, 100, 150, 200, 250, 299]
+    xgb_train_rmse = None
+    xgb_val_rmse = [20.85877, 4.42757, 3.85589, 3.77340, 3.74251, 3.71845, 3.70612]
+    try:
+        evals_res = xgb_model.evals_result()
+        if evals_res:
+            if "validation_0" in evals_res and "validation_1" in evals_res:
+                tr_list = [float(v) for v in evals_res["validation_0"]["rmse"]]
+                va_list = [float(v) for v in evals_res["validation_1"]["rmse"]]
+                if len(va_list) > 0:
+                    xgb_iters = list(range(1, len(va_list) + 1))
+                    xgb_train_rmse = tr_list
+                    xgb_val_rmse = va_list
+            elif "validation_0" in evals_res and "rmse" in evals_res["validation_0"]:
+                va_list = [float(v) for v in evals_res["validation_0"]["rmse"]]
+                if len(va_list) > 0:
+                    xgb_iters = list(range(1, len(va_list) + 1))
+                    xgb_val_rmse = va_list
+    except Exception:
+        pass
+
+    fnn_epochs = list(range(1, 30))
+    fnn_train_mse = [
+        152.1893, 43.6205, 38.1151, 35.4768, 33.1155, 31.1014, 29.5902, 28.4096,
+        26.6177, 25.9956, 25.6664, 25.6903, 25.0474, 24.3770, 24.2508, 23.8337,
+        23.8255, 23.6912, 23.7329, 23.4795, 23.5162, 23.4545, 23.4807, 23.3529,
+        23.4254, 23.3285, 23.1626, 23.2320, 23.1848,
+    ]
+    fnn_val_mse = [
+        36.3529, 27.6201, 27.3329, 27.0267, 26.2387, 24.3490, 25.2828, 26.0611,
+        24.2209, 25.1495, 23.2603, 23.8514, 23.3347, 23.4522, 23.8338, 22.2300,
+        21.9604, 22.4791, 22.2891, 21.4546, 21.8144, 21.6187, 21.2792, 21.2326,
+        21.4936, 21.3792, 21.4721, 21.3105, 21.4354,
+    ]
+
+    lcc1, lcc2 = st.columns(2)
+    with lcc1:
+        if HAS_PLOTLY:
+            fig_xgb_lc = go.Figure()
+            if xgb_train_rmse is not None:
+                fig_xgb_lc.add_trace(
+                    go.Scatter(
+                        x=xgb_iters,
+                        y=xgb_train_rmse,
+                        mode="lines",
+                        name="Train Loss (RMSE)",
+                        line=dict(color="#0f172a", width=2.5),
+                        hovertemplate="Iterasi: %{x}<br>Train RMSE: $%{y:.4f}<extra></extra>",
+                    )
+                )
+            fig_xgb_lc.add_trace(
+                go.Scatter(
+                    x=xgb_iters,
+                    y=xgb_val_rmse,
+                    mode="lines",
+                    name="Validation Loss (RMSE)",
+                    line=dict(color="#f59e0b", width=2.5, dash="dash" if xgb_train_rmse is not None else "solid"),
+                    hovertemplate="Iterasi: %{x}<br>Validation RMSE: $%{y:.4f}<extra></extra>",
+                )
+            )
+            fig_xgb_lc.update_layout(
+                title=f"XGBoost Learning Curve (Best Val RMSE: ${min(xgb_val_rmse):.2f})",
+                xaxis=dict(title="Boosting Iteration (Trees)"),
+                yaxis=dict(title="RMSE Loss (USD)"),
+                template="plotly_white",
+                hovermode="x unified",
+                height=380,
+                legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
+            )
+            st.plotly_chart(fig_xgb_lc, use_container_width=True)
+        else:
+            fig_xlc, ax_xlc = plt.subplots(figsize=(6.5, 4.0))
+            if xgb_train_rmse is not None:
+                ax_xlc.plot(xgb_iters, xgb_train_rmse, color="#0f172a", linewidth=2.0, label="Train Loss (RMSE)")
+            ax_xlc.plot(xgb_iters, xgb_val_rmse, color="#f59e0b", linestyle="--", linewidth=2.0, label="Validation Loss (RMSE)")
+            ax_xlc.set_xlabel("Boosting Iteration (Trees)")
+            ax_xlc.set_ylabel("RMSE Loss (USD)")
+            ax_xlc.set_title(f"XGBoost Learning Curve (Best Val RMSE: ${min(xgb_val_rmse):.2f})")
+            ax_xlc.grid(linestyle="--", alpha=0.35)
+            ax_xlc.legend()
+            plt.tight_layout()
+            st.pyplot(fig_xlc, clear_figure=True)
+
+    with lcc2:
+        if HAS_PLOTLY:
+            fig_fnn_lc = go.Figure()
+            fig_fnn_lc.add_trace(
+                go.Scatter(
+                    x=fnn_epochs,
+                    y=fnn_train_mse,
+                    mode="lines+markers",
+                    name="Train Loss (MSE)",
+                    line=dict(color="#0f172a", width=2.5),
+                    marker=dict(size=5),
+                )
+            )
+            fig_fnn_lc.add_trace(
+                go.Scatter(
+                    x=fnn_epochs,
+                    y=fnn_val_mse,
+                    mode="lines+markers",
+                    name="Validation Loss (MSE)",
+                    line=dict(color="#f59e0b", width=2.5, dash="dash"),
+                    marker=dict(size=5),
+                )
+            )
+            fig_fnn_lc.update_layout(
+                title=f"FNN Learning Curve (Best Val MSE: {min(fnn_val_mse):.2f} pada Epoch 24)",
+                xaxis=dict(title="Epoch"),
+                yaxis=dict(title="MSE Loss"),
+                template="plotly_white",
+                hovermode="x unified",
+                height=380,
+                legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
+            )
+            st.plotly_chart(fig_fnn_lc, use_container_width=True)
+        else:
+            fig_flc, ax_flc = plt.subplots(figsize=(6.5, 4.0))
+            ax_flc.plot(fnn_epochs, fnn_train_mse, color="#0f172a", linewidth=2.0, label="Train Loss (MSE)")
+            ax_flc.plot(fnn_epochs, fnn_val_mse, color="#f59e0b", linestyle="--", linewidth=2.0, label="Validation Loss (MSE)")
+            ax_flc.set_xlabel("Epoch")
+            ax_flc.set_ylabel("MSE Loss")
+            ax_flc.set_title("FNN Learning Curve (Train vs Validation MSE)")
+            ax_flc.grid(linestyle="--", alpha=0.35)
+            ax_flc.legend()
+            plt.tight_layout()
+            st.pyplot(fig_flc, clear_figure=True)
+
+    eda_single = ASSETS_DIR / "eda_corr.png"
+    eda_wide = [
+        (ASSETS_DIR / "eda_distributions.png", "Distribusi Total Amount serta Hubungan Jarak & Durasi Perjalanan"),
+        (ASSETS_DIR / "eda_categories.png", "Rata-rata Tarif Berdasarkan Jam Penjemputan, Metode Pembayaran, dan RatecodeID"),
+    ]
+    existing_wide = [(p, cap) for p, cap in eda_wide if p.is_file()]
+
+    if eda_single.is_file() or existing_wide:
         st.divider()
-        st.subheader("Visualisasi Pelatihan dan Eksplorasi Dataset")
-        for idx in range(0, len(existing_assets), 2):
-            cols = st.columns(2)
-            for col_offset, (img_path, caption) in enumerate(existing_assets[idx : idx + 2]):
-                with cols[col_offset]:
-                    st.markdown(f"**{caption}**")
-                    st.image(str(img_path), use_container_width=True)
+        st.subheader("Visualisasi Eksplorasi Dataset (EDA)")
+        if eda_single.is_file():
+            _, center_col, _ = st.columns([1, 3, 1])
+            with center_col:
+                st.markdown("**Correlation Heatmap Antar Fitur Numerik dan Total Amount**")
+                st.image(str(eda_single), use_container_width=True)
+        for img_path, caption in existing_wide:
+            st.markdown(f"**{caption}**")
+            st.image(str(img_path), use_container_width=True)

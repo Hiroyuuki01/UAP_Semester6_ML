@@ -67,6 +67,12 @@ Evaluasi pada **499.360 sampel data uji**:
 | **XGBoost Regressor** | **3.71** (3.7061) | **1.68** (1.6786) | **0.9714** |
 | **Feedforward Neural Network (FNN)** | 4.58 (4.5805) | 2.31 (2.3051) | 0.9563 |
 
+### Grafik Learning Curve Pelatihan
+
+| XGBoost Learning Curve (Train vs Validation RMSE) | FNN Learning Curve (Train vs Validation MSE) |
+| :---: | :---: |
+| ![XGBoost Learning Curve](assets/xgb_learning_curve.png) | ![FNN Learning Curve](assets/learning_curve.png) |
+
 **Kesimpulan Analisis**:
 - **XGBoost Regressor** unggul dengan R² **0.9714**, menurunkan MAE sebesar **27,2%** ($1.68 vs $2.31) dan RMSE sebesar **19,1%** ($3.71 vs $4.58) dibandingkan FNN. Pohon keputusan bertingkat mampu memodelkan aturan tarif diskrit (seperti tarif tetap Bandara JFK pada `RatecodeID = 2` dan variasi tip pada `payment_type`) serta mengisolasi ID zona lokasi (`PULocationID` dan `DOLocationID`) yang dikodekan secara ordinal dengan lebih presisi dibandingkan jaringan saraf kontinu.
 
@@ -84,7 +90,8 @@ Evaluasi pada **499.360 sampel data uji**:
 │   ├── eda_categories.png
 │   ├── eda_corr.png
 │   ├── eda_distributions.png
-│   └── learning_curve.png
+│   ├── learning_curve.png
+│   └── xgb_learning_curve.png
 ├── models/
 │   ├── fnn_model.keras
 │   ├── preprocessors.pkl
