@@ -1,34 +1,25 @@
-# Prediksi Tarif Taksi NYC (XGBoost vs Feedforward Neural Network)
+# NYC Yellow Taxi Fare Predictor (XGBoost vs Feedforward Neural Network)
 
-Proyek Ujian Akhir Praktikum (UAP) Pembelajaran Mesin untuk memprediksi total biaya perjalanan taksi kuning di New York City (`total_amount`) berdasarkan data perjalanan tabular skala besar menggunakan perbandingan algoritma **XGBoost Regressor** dan **Feedforward Neural Network (FNN)**.
+Aplikasi web kecerdasan buatan berbasis **Streamlit** untuk memprediksi total biaya perjalanan taksi kuning di New York City (`total_amount`) berdasarkan data perjalanan tabular skala besar menggunakan perbandingan algoritma **XGBoost Regressor** dan **Feedforward Neural Network (FNN)**.
 
 ## 1. Deskripsi Proyek
 
-Estimasi biaya perjalanan taksi di wilayah perkotaan padat seperti New York City dipengaruhi oleh kombinasi jarak tempuh, durasi perjalanan, waktu sibuk, zona penjemputan dan tujuan, jenis tarif bandara/standar, hingga metode pembayaran. Proyek ini bertujuan untuk:
-- Mengolah dan membersihkan lebih dari 3,7 juta baris rekaman perjalanan taksi menjadi dataset terstruktur yang siap dilatih.
-- Membangun dan membandingkan performa dua model regresi pada data tabular, yaitu **XGBoost Regressor** dan **Feedforward Neural Network (FNN)**.
-- Menyediakan aplikasi web interaktif berbasis **Streamlit** untuk simulasi prediksi tarif tunggal, penjelasan kontribusi fitur berbasis Explainable AI (TreeSHAP), prediksi massal melalui berkas CSV, serta visualisasi evaluasi model.
+Estimasi biaya perjalanan taksi di wilayah perkotaan padat seperti New York City dipengaruhi oleh kombinasi jarak tempuh, durasi perjalanan, waktu penjemputan, zona asal dan tujuan, skema tarif standar maupun bandara, hingga metode pembayaran. Proyek Ujian Akhir Praktikum (UAP) Pembelajaran Mesin ini bertujuan untuk:
+- Mengolah dan membersihkan lebih dari 3,7 juta baris rekaman perjalanan taksi NYC menjadi dataset terstruktur berkualitas tinggi.
+- Melatih dan mengevaluasi dua pendekatan pemodelan pada data tabular: **XGBoost Regressor** dan **Feedforward Neural Network (FNN)**.
+- Menyajikan dashboard web interaktif yang dilengkapi dengan skenario uji cepat, penjelasan model lokal dan global berbasis **Explainable AI (SHAP)**, serta simulasi sensitivitas (*What-If Analysis*) terhadap variasi jam dan jarak perjalanan.
 
 ## 2. Sumber Dataset
 
 - **Nama Dataset**: NYC TLC Trip Record Data - Yellow Taxi Trip Records (Januari 2026)
 - **Sumber Resmi**: [New York City Taxi and Limousine Commission (TLC) Trip Record Data](https://www.nyc.gov/site/tlc/about/tlc-trip-record-data.page)
-- **Berkas Mentah**: `yellow_tripdata_2026-01.parquet` (3.724.889 baris, 20 kolom)
-- **Dataset Setelah Pembersihan**: 2.496.797 baris dan 13 kolom (12 fitur input + 1 target `total_amount`), dibagi menjadi 80% data latih (1.997.437 baris) dan 20% data uji (499.360 baris).
+- **Ukuran Data Awal**: 3.724.889 baris dan 20 kolom (`yellow_tripdata_2026-01.parquet`)
+- **Ukuran Setelah Pembersihan**: 2.496.797 baris dan 13 kolom (12 fitur input + 1 target `total_amount`)
+- **Pembagian Data**: 80% data latih (1.997.437 baris) dan 20% data uji (499.360 baris)
 
-### Daftar Fitur Input (12 Fitur)
-1. `passenger_count`: Jumlah penumpang (1 - 6).
-2. `trip_distance`: Jarak perjalanan dalam satuan mil.
-3. `trip_duration_min`: Durasi perjalanan dalam menit (hasil selisih waktu dropoff dan pickup).
-4. `pickup_hour`: Jam penjemputan (0 - 23).
-5. `pickup_dayofweek`: Hari penjemputan (0 = Senin s.d. 6 = Minggu).
-6. `is_weekend`: Indikator akhir pekan (1 = Sabtu/Minggu, 0 = Hari kerja).
-7. `VendorID`: Penyedia sistem pencatatan taksi (1 = CMT, 2 = VeriFone/Curb).
-8. `RatecodeID`: Kode skema tarif (1 = Standard, 2 = JFK, 3 = Newark, 4 = Nassau/Westchester, 5 = Negotiated, 6 = Group Ride).
-9. `store_and_fwd_flag`: Status penyimpanan rekaman perjalanan sementara di memori kendaraan (`N` / `Y`).
-10. `PULocationID`: ID zona penjemputan TLC (1 - 265).
-11. `DOLocationID`: ID zona tujuan TLC (1 - 265).
-12. `payment_type`: Metode pembayaran (1 = Credit Card, 2 = Cash, 3 = No Charge, 4 = Dispute).
+### Daftar 12 Fitur Input
+- **Fitur Numerik (`num_cols`)**: `passenger_count`, `trip_distance`, `trip_duration_min`, `pickup_hour`, `pickup_dayofweek`, `is_weekend`
+- **Fitur Kategorikal (`cat_cols`)**: `VendorID`, `RatecodeID`, `store_and_fwd_flag`, `PULocationID`, `DOLocationID`, `payment_type`
 
 ## 3. Tahapan Instalasi dan Menjalankan Aplikasi
 
@@ -38,52 +29,50 @@ Estimasi biaya perjalanan taksi di wilayah perkotaan padat seperti New York City
    cd UAP_Semester6_ML
    ```
 
-2. Buat virtual environment (opsional) dan instal seluruh dependensi:
+2. Instal seluruh dependensi Python:
    ```bash
    pip install -r requirements.txt
    ```
 
-3. Jalankan aplikasi dashboard Streamlit:
+3. Jalankan aplikasi Streamlit:
    ```bash
    streamlit run app.py
    ```
 
-## 4. Deskripsi Model
+## 4. Deskripsi Model dan Fitur Dashboard
 
-### Preprocessor (`models/preprocessors.pkl`)
-- **Fitur Kategorikal**: Ditransformasikan menggunakan `OrdinalEncoder(handle_unknown="use_encoded_value", unknown_value=-1)`.
-- **Fitur Numerik**: Distandarisasi menggunakan `StandardScaler()`.
+### Pipeline Preprocessing (`models/preprocessors.pkl`)
+- Fitur kategorikal dikonversi menjadi representasi string bilangan bulat yang konsisten dan ditransformasikan menggunakan `OrdinalEncoder(handle_unknown="use_encoded_value", unknown_value=-1)`.
+- Fitur numerik distandarisasi menggunakan `StandardScaler()`.
 
-### Model 1: XGBoost Regressor (`models/xgb_model.pkl`)
-- `n_estimators = 300`, `max_depth = 8`, `learning_rate = 0.05`
-- `subsample = 0.8`, `colsample_bytree = 0.8`, `tree_method = "hist"`
+### Arsitektur Kedua Model
+1. **XGBoost Regressor (`models/xgb_model.pkl`)**:
+   - `n_estimators = 300`, `max_depth = 8`, `learning_rate = 0.05`, `subsample = 0.8`, `colsample_bytree = 0.8`, `tree_method = "hist"`.
+2. **Feedforward Neural Network (`models/fnn_model.keras`)**:
+   - `Input(12)` -> `Dense(128, ReLU)` + `BatchNormalization` + `Dropout(0.2)` -> `Dense(64, ReLU)` + `BatchNormalization` + `Dropout(0.2)` -> `Dense(32, ReLU)` -> `Dense(1, Linear)`.
+   - Dilatih menggunakan optimizer `Adam(1e-3)`, fungsi loss `MSE`, `EarlyStopping`, dan `ReduceLROnPlateau`.
 
-### Model 2: Feedforward Neural Network (`models/fnn_model.keras`)
-- Arsitektur Sequential:
-  - `Input(12)`
-  - `Dense(128, activation="relu")` -> `BatchNormalization()` -> `Dropout(0.2)`
-  - `Dense(64, activation="relu")` -> `BatchNormalization()` -> `Dropout(0.2)`
-  - `Dense(32, activation="relu")`
-  - `Dense(1, activation="linear")`
-- Optimizer `Adam(learning_rate=1e-3)`, fungsi loss `MSE`, dilatih dengan `batch_size = 2048` hingga 30 epoch menggunakan `EarlyStopping` dan `ReduceLROnPlateau`.
+### Fitur Utama Aplikasi (`app.py`)
+1. **Tab 1 - Prediksi Tarif Interaktif**: Dilengkapi *Quick Preset Buttons* (Rute Singkat Manhattan, Bandara JFK Flat-Rate, Perjalanan Malam Akhir Pekan), kalkulasi otomatis status akhir pekan, perbandingan metrik prediksi berdampingan, estimasi rentang wajar berbasis MAE, dan tabel ringkasan profil perjalanan.
+2. **Tab 2 - Explainable AI (XAI - SHAP)**: Visualisasi kontribusi fitur lokal per prediksi menggunakan TreeSHAP dalam satuan dolar beserta peringkat kepentingan fitur global (`feature_importances_`).
+3. **Tab 3 - Simulasi What-If**: Grafik interaktif sensitivitas tarif selama 24 jam penjemputan (beserta penanda jam termurah dan termahal) serta kurva respons jarak 1 hingga 30 mil dengan penskalaan durasi proporsional.
+4. **Tab 4 - Evaluasi & Perbandingan Model**: Perbandingan metrik evaluasi lengkap, analisis keunggulan performa model, dan galeri grafik pelatihan/EDA dari folder `assets/`.
 
 ## 5. Hasil Evaluasi dan Analisis
 
-Evaluasi dilakukan pada **499.360 sampel data uji** yang tidak pernah dilihat selama pelatihan:
+Evaluasi pada **499.360 sampel data uji**:
 
-| Model | RMSE ($) | MAE ($) | R2 Score |
+| Model | RMSE ($) | MAE ($) | R² Score |
 | :--- | :---: | :---: | :---: |
-| **XGBoost Regressor** | **3.71** | **1.68** | **0.9714** |
-| **Feedforward Neural Network (FNN)** | 4.58 | 2.31 | 0.9563 |
+| **XGBoost Regressor** | **3.71** (3.7061) | **1.68** (1.6786) | **0.9714** |
+| **Feedforward Neural Network (FNN)** | 4.58 (4.5805) | 2.31 (2.3051) | 0.9563 |
 
-### Analisis Performa
-- **XGBoost Regressor** memberikan akurasi prediksi lebih tinggi dengan nilai R2 sebesar **0.9714** dan rata-rata kesalahan absolut (MAE) hanya **$1.68** (lebih rendah $0.63 dibandingkan FNN). Hal ini dikarenakan metode *gradient boosted decision trees* sangat efektif memetakan aturan pencabangan tegas pada fitur campuran numerik-kategorikal, seperti tarif tetap perjalanan Bandara JFK (`RatecodeID = 2`) dan kecenderungan penambahan tip otomatis pada transaksi kartu kredit (`payment_type = 1`).
-- **Feedforward Neural Network (FNN)** tetap mencapai performa yang sangat kompetitif (R2 **0.9563**) dan konvergen secara stabil berkat penerapan `BatchNormalization`, `Dropout`, serta penyesuaian *learning rate* adaptif (`ReduceLROnPlateau`).
+**Kesimpulan Analisis**:
+- **XGBoost Regressor** unggul dengan R² **0.9714**, menurunkan MAE sebesar **27,2%** ($1.68 vs $2.31) dan RMSE sebesar **19,1%** ($3.71 vs $4.58) dibandingkan FNN. Pohon keputusan bertingkat mampu memodelkan aturan tarif diskrit (seperti tarif tetap Bandara JFK pada `RatecodeID = 2` dan variasi tip pada `payment_type`) serta mengisolasi ID zona lokasi (`PULocationID` dan `DOLocationID`) yang dikodekan secara ordinal dengan lebih presisi dibandingkan jaringan saraf kontinu.
 
 ## 6. Tautan Live Demo
 
-Aplikasi terhubung dan dipublikasikan melalui Streamlit Community Cloud:
-- **Live Demo**: `https://share.streamlit.io/` *(sesuaikan dengan URL aplikasi setelah dihubungkan ke Streamlit Community Cloud)*
+- **Streamlit Community Cloud**: `https://share.streamlit.io/` *(perbarui dengan URL publik aplikasi Anda setelah proses deploy selesai)*
 
 ## 7. Struktur Repositori
 
@@ -91,6 +80,11 @@ Aplikasi terhubung dan dipublikasikan melalui Streamlit Community Cloud:
 .
 ├── .streamlit/
 │   └── config.toml
+├── assets/
+│   ├── eda_categories.png
+│   ├── eda_corr.png
+│   ├── eda_distributions.png
+│   └── learning_curve.png
 ├── models/
 │   ├── fnn_model.keras
 │   ├── preprocessors.pkl
